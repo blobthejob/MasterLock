@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 64;
+        const HTML_VERSION = 65;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -1387,6 +1387,32 @@ let commandHistory = JSON.parse(
     localStorage.getItem("masterCommandHistory") || "[]"
 );
 let historyIndex = commandHistory.length;
+
+// #play minesweeper
+
+const minesweeperMatch = submittedCommand.match(
+    /^play\s+minesweeper(?:\s+(.+))?$/i
+);
+
+if (minesweeperMatch) {
+    const difficulty = (minesweeperMatch[1] || "").toLowerCase().trim();
+
+    input.value = "";
+    result.replaceChildren();
+
+    if (!["easy", "med", "medium", "hard"].includes(difficulty)) {
+        result.textContent =
+            "Usage: play minesweeper easy, med or hard";
+        return;
+    }
+
+    startMinesweeper(
+        difficulty === "medium" ? "med" : difficulty
+    );
+
+    return;
+}
+
 
 const savedBg = localStorage.getItem("master_bg");
 const savedText = localStorage.getItem("master_text");
@@ -3643,6 +3669,386 @@ function stopGame() {
     gameMenu.style.display = "none";
     gameCtx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
 }
+
+
+/* #minesweeper */
+
+function startMinesweeper(difficulty) {
+    const settings = {
+        easy: { rows: 9, cols: 9, mines: 10, cell: 42 },
+        med: { rows: 16, cols: 16, mines: 40, cell: 30 },
+        hard: { rows: 16, cols: 30, mines: 99, cell: 26 }
+    };
+
+    const config = settings[difficulty];
+
+    if (!config) {
+        result.textContent = "Choose easy, med or hard.";
+        return;
+    }
+
+    clearInterval(gameTimer);
+    gameTimer = null;
+
+    activeGame = "minesweeper";
+    gameOver = false;
+
+    const { rows, cols, mines, cell } = config;
+
+    let board = [];
+    let firstMove = true;
+    let revealedCount = 0;
+    let flagCount = 0;
+    let startedAt = null;
+    let elapsed = 0;
+
+    gameMenu.style.display = "block";
+    gameTitle.textContent = "MINESWEEPER";
+    gameCanvas.style.display = "block";
+    gameControls.replaceChildren();
+
+    gameCanvas.width = cols * cell;
+    gameCanvas.height = rows * cell;
+    gameCanvas.style.width = "min(95vw, 600px)";
+    gameCanvas.style.height = "auto";
+    gameCanvas.style.touchAction = "none";
+
+    gameStatus.textContent =
+        "Mines: " + mines + " | Flags: 0 | Time: 0";
+
+    function makeBoard() {
+        board = [];
+
+        for (let r = 0; r < rows; r++) {
+            board[r] = [];
+
+            for (let c = 0; c < cols; c++) {
+                board[r][c] = {
+                    mine: false,
+                    revealed: false,
+                    flagged: false,
+                    number: 0
+                };
+            }
+        }
+    }
+
+    function neighbours(r, c) {
+        const result = [];
+
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+
+                const nr = r + dr;
+                const nc = c + dc;
+
+                if (
+                    nr >= 0 && nr < rows &&
+                    nc >= 0 && nc < cols
+                ) {
+                    result.push([nr, nc]);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    function placeMines(safeR, safeC) {
+        const safe = new Set([
+            safeR + "," + safeC,
+            ...neighbours(safeR, safeC).map(
+                ([r, c]) => r + "," + c
+            )
+        ]);
+
+        let placed = 0;
+
+        while (placed < mines) {
+            const r = Math.floor(Math.random() * rows);
+            const c = Math.floor(Math.random() * cols);
+
+            if (board[r][c].mine || safe.has(r + "," + c)) {
+                continue;
+            }
+
+            board[r][c].mine = true;
+            placed++;
+        }
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (board[r][c].mine) continue;
+
+                board[r][c].number = neighbours(r, c)
+                    .filter(([nr, nc]) => board[nr][nc].mine)
+                    .length;
+            }
+        }
+    }
+
+    function updateStatus() {
+        const time = startedAt
+            ? elapsed + Math.floor((Date.now() - startedAt) / 1000)
+            : 0;
+
+        gameStatus.textContent =
+            "Mines: " + mines +
+            " | Flags: " + flagCount +
+            " | Time: " + time + "s";
+    }
+
+    function drawBoard() {
+        gameCtx.clearRect(
+            0, 0, gameCanvas.width, gameCanvas.height
+        );
+
+        gameCtx.textAlign = "center";
+        gameCtx.textBaseline = "middle";
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const tile = board[r][c];
+                const x = c * cell;
+                const y = r * cell;
+
+                gameCtx.fillStyle = tile.revealed
+                    ? "#b9b9b9"
+                    : "#343434";
+
+                gameCtx.fillRect(
+                    x + 1, y + 1, cell - 2, cell - 2
+                );
+
+                if (tile.flagged && !tile.revealed) {
+                    gameCtx.fillStyle = "#ffcc55";
+                    gameCtx.font = "bold " + (cell * 0.65) + "px Arial";
+                    gameCtx.fillText(
+                        "F", x + cell / 2, y + cell / 2
+                    );
+                }
+
+                if (tile.revealed) {
+                    if (tile.mine) {
+                        gameCtx.fillStyle = "#e04444";
+                        gameCtx.beginPath();
+                        gameCtx.arc(
+                            x + cell / 2,
+                            y + cell / 2,
+                            cell * 0.25,
+                            0,
+                            Math.PI * 2
+                        );
+                        gameCtx.fill();
+                    } else if (tile.number > 0) {
+                        const numberColours = [
+                            "",
+                            "#1749cc",
+                            "#16833b",
+                            "#d32f2f",
+                            "#4527a0",
+                            "#8b4513",
+                            "#008b8b",
+                            "#222222",
+                            "#777777"
+                        ];
+
+                        gameCtx.fillStyle =
+                            numberColours[tile.number];
+
+                        gameCtx.font =
+                            "bold " + (cell * 0.55) + "px Arial";
+
+                        gameCtx.fillText(
+                            tile.number,
+                            x + cell / 2,
+                            y + cell / 2
+                        );
+                    }
+                }
+
+                gameCtx.strokeStyle = "#555";
+                gameCtx.lineWidth = 1;
+                gameCtx.strokeRect(x, y, cell, cell);
+            }
+        }
+
+        updateStatus();
+    }
+
+    function reveal(r, c) {
+        if (gameOver) return;
+
+        const tile = board[r][c];
+
+        if (tile.revealed || tile.flagged) return;
+
+        if (firstMove) {
+            placeMines(r, c);
+            firstMove = false;
+            startedAt = Date.now();
+
+            gameTimer = setInterval(updateStatus, 1000);
+        }
+
+        if (tile.mine) {
+            tile.revealed = true;
+
+            gameOver = true;
+            clearInterval(gameTimer);
+            gameTimer = null;
+
+            // Reveal all mines.
+            board.forEach(row => row.forEach(square => {
+                if (square.mine) square.revealed = true;
+            }));
+
+            drawBoard();
+            gameStatus.textContent = "BOOM! You hit a mine. Game over.";
+            return;
+        }
+
+        // Flood-fill empty spaces.
+        const stack = [[r, c]];
+
+        while (stack.length) {
+            const [nr, nc] = stack.pop();
+            const square = board[nr][nc];
+
+            if (
+                square.revealed ||
+                square.flagged ||
+                square.mine
+            ) continue;
+
+            square.revealed = true;
+            revealedCount++;
+
+            if (square.number === 0) {
+                neighbours(nr, nc).forEach(([ar, ac]) => {
+                    if (!board[ar][ac].revealed) {
+                        stack.push([ar, ac]);
+                    }
+                });
+            }
+        }
+
+        if (revealedCount === rows * cols - mines) {
+            gameOver = true;
+            clearInterval(gameTimer);
+            gameTimer = null;
+
+            gameStatus.textContent = "YOU WIN! All safe squares cleared.";
+        }
+
+        drawBoard();
+    }
+
+    function toggleFlag(r, c) {
+        if (gameOver) return;
+
+        const tile = board[r][c];
+
+        if (tile.revealed) return;
+
+        if (tile.flagged) {
+            tile.flagged = false;
+            flagCount--;
+        } else {
+            if (flagCount >= mines) return;
+
+            tile.flagged = true;
+            flagCount++;
+        }
+
+        drawBoard();
+    }
+
+    function getCell(event) {
+        const rect = gameCanvas.getBoundingClientRect();
+
+        const x = (event.clientX - rect.left) *
+            gameCanvas.width / rect.width;
+
+        const y = (event.clientY - rect.top) *
+            gameCanvas.height / rect.height;
+
+        return {
+            r: Math.floor(y / cell),
+            c: Math.floor(x / cell)
+        };
+    }
+
+    let longPressTimer = null;
+    let suppressClick = false;
+
+    gameCanvas.onclick = event => {
+        if (suppressClick) {
+            suppressClick = false;
+            return;
+        }
+
+        const { r, c } = getCell(event);
+
+        if (
+            r >= 0 && r < rows &&
+            c >= 0 && c < cols
+        ) {
+            reveal(r, c);
+        }
+    };
+
+    // Right-click flags on computers.
+    gameCanvas.oncontextmenu = event => {
+        event.preventDefault();
+
+        const { r, c } = getCell(event);
+
+        if (
+            r >= 0 && r < rows &&
+            c >= 0 && c < cols
+        ) {
+            toggleFlag(r, c);
+        }
+
+        return false;
+    };
+
+    // Long-press flags on phones.
+    gameCanvas.onpointerdown = event => {
+        if (event.pointerType !== "touch") return;
+
+        const { r, c } = getCell(event);
+
+        longPressTimer = setTimeout(() => {
+            if (
+                r >= 0 && r < rows &&
+                c >= 0 && c < cols
+            ) {
+                toggleFlag(r, c);
+                suppressClick = true;
+            }
+        }, 500);
+    };
+
+    gameCanvas.onpointerup = () => {
+        clearTimeout(longPressTimer);
+    };
+
+    gameCanvas.onpointercancel = () => {
+        clearTimeout(longPressTimer);
+    };
+
+    makeBoard();
+    drawBoard();
+
+    gameMenu.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+}
+
 
 /* #close active tools */
 
