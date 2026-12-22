@@ -945,7 +945,8 @@ TYPO_TOLERANT_COMMANDS = [
     "css",
     "qr",
     "weather",
-    "graph"
+    "graph",
+    "play"
 ]
 
 @app.route("/", methods=["GET","POST"])
