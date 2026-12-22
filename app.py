@@ -1,7 +1,6 @@
 
 #<==========VERSION==========>
-version = 62
-
+version = 63
 
 from email.message import EmailMessage
 from flask import Flask, render_template, request, jsonify
@@ -945,7 +944,8 @@ TYPO_TOLERANT_COMMANDS = [
     "python",
     "css",
     "qr",
-    "weather"
+    "weather",
+    "graph"
 ]
 
 @app.route("/", methods=["GET","POST"])

@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 60;
+        const HTML_VERSION = 61;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -2034,6 +2034,434 @@ async function showWeather(place) {
 }
 
 
+// #graphing calculator
+
+const graphColours = [
+    "blue",
+    "red",
+    "green",
+    "orange",
+    "purple",
+    "black"
+];
+
+function graphCompile(expression) {
+    let source = expression
+        .toLowerCase()
+        .replace(/π/g, "pi")
+        .replace(/²/g, "^2")
+        .replace(/³/g, "^3")
+        .replace(/−/g, "-")
+        .replace(/\s+/g, "");
+
+    const tokens = source.match(
+        /\d+(?:\.\d*)?|\.\d+|[a-z]+|[()+\-*/^]/g
+    );
+
+    if (!tokens || tokens.join("") !== source) {
+        throw new Error("Unsupported characters in equation.");
+    }
+
+    const expanded = [];
+
+    for (let i = 0; i < tokens.length; i++) {
+        const current = tokens[i];
+        const previous = expanded[expanded.length - 1];
+
+        if (
+            previous &&
+            (
+                /^[0-9.]$/.test(previous[0]) ||
+                /^[a-z]+$/.test(previous) ||
+                previous === ")"
+            ) &&
+            (
+                /^[a-z]+$/.test(current) ||
+                current === "("
+            ) &&
+            !(
+                /^[a-z]+$/.test(previous) &&
+                ["sin", "cos", "tan", "sqrt", "abs", "log", "ln", "exp"].includes(previous)
+            )
+        ) {
+            expanded.push("*");
+        }
+
+        expanded.push(current);
+    }
+
+    let position = 0;
+
+    function peek() {
+        return expanded[position];
+    }
+
+    function take() {
+        return expanded[position++];
+    }
+
+    function primary() {
+        const token = take();
+
+        if (token === "+") return unary();
+        if (token === "-") return x => -unary()(x);
+
+        if (token === "(") {
+            const result = addSub();
+            if (take() !== ")") throw new Error("Missing closing bracket.");
+            return result;
+        }
+
+        if (!token) throw new Error("Incomplete equation.");
+
+        if (!isNaN(Number(token))) {
+            const number = Number(token);
+            return () => number;
+        }
+
+        if (token === "x") return ({x}) => x;
+        if (token === "y") return ({y}) => y;
+        if (token === "pi") return () => Math.PI;
+        if (token === "e") return () => Math.E;
+
+        const functions = {
+            sin: Math.sin,
+            cos: Math.cos,
+            tan: Math.tan,
+            sqrt: Math.sqrt,
+            abs: Math.abs,
+            log: Math.log10,
+            ln: Math.log,
+            exp: Math.exp
+        };
+
+        if (functions[token]) {
+            if (peek() === "(") {
+                take();
+                const argument = addSub();
+                if (take() !== ")") throw new Error("Missing closing bracket.");
+
+                return variables => functions[token](argument(variables));
+            }
+
+            throw new Error("Functions need brackets, e.g. sin(x).");
+        }
+
+        throw new Error("Unknown value: " + token);
+    }
+
+    function unary() {
+        return power();
+    }
+
+    function power() {
+        let left = primary();
+
+        if (peek() === "^") {
+            take();
+            const right = unary();
+            const previous = left;
+            left = variables => Math.pow(previous(variables), right(variables));
+        }
+
+        return left;
+    }
+
+    function multiplyDivide() {
+        let left = unary();
+
+        while (peek() === "*" || peek() === "/") {
+            const operator = take();
+            const previous = left;
+            const right = unary();
+
+            left = variables => {
+                const a = previous(variables);
+                const b = right(variables);
+                return operator === "*" ? a * b : a / b;
+            };
+        }
+
+        return left;
+    }
+
+    function addSub() {
+        let left = multiplyDivide();
+
+        while (peek() === "+" || peek() === "-") {
+            const operator = take();
+            const previous = left;
+            const right = multiplyDivide();
+
+            left = variables => {
+                const a = previous(variables);
+                const b = right(variables);
+                return operator === "+" ? a + b : a - b;
+            };
+        }
+
+        return left;
+    }
+
+    const result = addSub();
+
+    if (position !== expanded.length) {
+        throw new Error("Could not understand the equation.");
+    }
+
+    return result;
+}
+
+function showGraph(command) {
+    const equations = command
+        .replace(/^graph\s*/i, "")
+        .split(";")
+        .map(equation => equation.trim())
+        .filter(Boolean);
+
+    if (!equations.length) {
+        result.textContent = "Usage: graph y=x^2; y=2x+3";
+        return;
+    }
+
+    if (equations.length > 6) {
+        result.textContent = "You can graph a maximum of 6 equations.";
+        return;
+    }
+
+    try {
+        const graphs = equations.map((equation, index) => {
+            const sides = equation.split("=");
+
+            if (sides.length !== 2 || !sides[0] || !sides[1]) {
+                throw new Error("Each equation needs exactly one = sign.");
+            }
+
+            const left = graphCompile(sides[0]);
+            const right = graphCompile(sides[1]);
+
+            return {
+                equation,
+                colour: graphColours[index],
+                calculate: variables =>
+                    left(variables) - right(variables)
+            };
+        });
+
+        result.replaceChildren();
+
+        const heading = document.createElement("h2");
+        heading.textContent = "GRAPH";
+
+        const closeButton = document.createElement("button");
+        closeButton.textContent = "Close";
+        closeButton.type = "button";
+        closeButton.onclick = () => result.replaceChildren();
+
+        const legend = document.createElement("div");
+        legend.style.margin = "12px";
+        legend.style.fontSize = "16px";
+
+        graphs.forEach(graph => {
+            const item = document.createElement("div");
+            item.style.color = graph.colour;
+            item.textContent = graph.equation;
+            legend.appendChild(item);
+        });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = 1000;
+        canvas.height = 650;
+        canvas.style.width = "min(95vw, 1000px)";
+        canvas.style.height = "auto";
+        canvas.style.background = "white";
+        canvas.style.border = "1px solid #777";
+        canvas.style.borderRadius = "8px";
+        canvas.style.display = "block";
+        canvas.style.margin = "15px auto";
+
+        result.append(heading, closeButton, legend, canvas);
+
+        const ctx = canvas.getContext("2d");
+        const width = canvas.width;
+        const height = canvas.height;
+
+        // Estimate the vertical centre of each curve.
+        let yValues = [];
+
+        graphs.forEach(graph => {
+            for (let x = -10; x <= 10; x += 0.5) {
+                let y = 0;
+
+                for (let iteration = 0; iteration < 30; iteration++) {
+                    const value = graph.calculate({x, y});
+                    const derivative =
+                        (
+                            graph.calculate({x, y: y + 0.001}) -
+                            graph.calculate({x, y: y - 0.001})
+                        ) / 0.002;
+
+                    if (
+                        !Number.isFinite(value) ||
+                        !Number.isFinite(derivative) ||
+                        Math.abs(derivative) < 0.000001
+                    ) break;
+
+                    y -= value / derivative;
+
+                    if (!Number.isFinite(y) || Math.abs(y) > 1000000) break;
+                }
+
+                const error = graph.calculate({x, y});
+
+                if (
+                    Number.isFinite(y) &&
+                    Number.isFinite(error) &&
+                    Math.abs(error) < 0.01
+                ) {
+                    yValues.push(y);
+                }
+            }
+        });
+
+        let minY = -10;
+        let maxY = 10;
+
+        if (yValues.length > 5) {
+            minY = Math.min(...yValues);
+            maxY = Math.max(...yValues);
+
+            if (maxY - minY < 2) {
+                minY -= 5;
+                maxY += 5;
+            } else {
+                const padding = (maxY - minY) * 0.12;
+                minY -= padding;
+                maxY += padding;
+            }
+        }
+
+        const minX = -10;
+        const maxX = 10;
+
+        function screenX(x) {
+            return (x - minX) / (maxX - minX) * width;
+        }
+
+        function screenY(y) {
+            return height - (y - minY) / (maxY - minY) * height;
+        }
+
+        // Background and grid.
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.strokeStyle = "#dddddd";
+        ctx.lineWidth = 1;
+
+        for (let i = 0; i <= 20; i++) {
+            const x = i * width / 20;
+            const y = i * height / 20;
+
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+            ctx.stroke();
+        }
+
+        // Axes.
+        ctx.strokeStyle = "#555555";
+        ctx.lineWidth = 2;
+
+        if (minY <= 0 && maxY >= 0) {
+            ctx.beginPath();
+            ctx.moveTo(0, screenY(0));
+            ctx.lineTo(width, screenY(0));
+            ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(screenX(0), 0);
+        ctx.lineTo(screenX(0), height);
+        ctx.stroke();
+
+        // Marching squares: draw the zero-contour of each equation.
+        graphs.forEach(graph => {
+            ctx.strokeStyle = graph.colour;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+
+            const columns = 180;
+            const rows = 120;
+
+            for (let i = 0; i < columns; i++) {
+                for (let j = 0; j < rows; j++) {
+                    const x1 = minX + i / columns * (maxX - minX);
+                    const x2 = minX + (i + 1) / columns * (maxX - minX);
+                    const y1 = maxY - j / rows * (maxY - minY);
+                    const y2 = maxY - (j + 1) / rows * (maxY - minY);
+
+                    const corners = [
+                        {x: x1, y: y1},
+                        {x: x2, y: y1},
+                        {x: x2, y: y2},
+                        {x: x1, y: y2}
+                    ];
+
+                    const values = corners.map(point =>
+                        graph.calculate(point)
+                    );
+
+                    if (values.some(value => !Number.isFinite(value))) continue;
+
+                    const edges = [
+                        [0, 1], [1, 2], [2, 3], [3, 0]
+                    ];
+
+                    const crossings = [];
+
+                    edges.forEach(([a, b]) => {
+                        const va = values[a];
+                        const vb = values[b];
+
+                        if ((va < 0 && vb >= 0) || (va >= 0 && vb < 0)) {
+                            const t = va / (va - vb);
+
+                            crossings.push({
+                                x: corners[a].x + t * (corners[b].x - corners[a].x),
+                                y: corners[a].y + t * (corners[b].y - corners[a].y)
+                            });
+                        }
+                    });
+
+                    for (let k = 0; k + 1 < crossings.length; k += 2) {
+                        ctx.moveTo(
+                            screenX(crossings[k].x),
+                            screenY(crossings[k].y)
+                        );
+
+                        ctx.lineTo(
+                            screenX(crossings[k + 1].x),
+                            screenY(crossings[k + 1].y)
+                        );
+                    }
+                }
+            }
+
+            ctx.stroke();
+        });
+
+    } catch (error) {
+        result.textContent = "Graph error: " + error.message;
+    }
+}
+
+
 form.addEventListener("submit", async event => {
 
     event.preventDefault();
@@ -2212,6 +2640,16 @@ if (weatherMatch) {
     await showWeather(weatherMatch[1]?.trim() || "");
     return;
 }
+
+
+// #graph command
+
+if (/^graph(?:\s|$)/i.test(submittedCommand)) {
+    input.value = "";
+    showGraph(submittedCommand);
+    return;
+}
+
 
 result.textContent = "";
 
