@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 61;
+        const HTML_VERSION = 62;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -2253,16 +2253,6 @@ function showGraph(command) {
 
         const heading = document.createElement("h2");
         heading.textContent = "GRAPH";
-
-        const closeButton = document.createElement("button");
-        closeButton.textContent = "Close";
-        closeButton.type = "button";
-        closeButton.onclick = () => result.replaceChildren();
-
-        const resetButton = document.createElement("button");
-        resetButton.textContent = "Reset zoom";
-        resetButton.type = "button";
-
         const legend = document.createElement("div");
         legend.style.margin = "12px";
         legend.style.fontSize = "16px";
@@ -2291,8 +2281,6 @@ function showGraph(command) {
 
         result.append(
             heading,
-            closeButton,
-            resetButton,
             legend,
             canvas
         );
