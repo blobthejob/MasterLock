@@ -1388,31 +1388,6 @@ let commandHistory = JSON.parse(
 );
 let historyIndex = commandHistory.length;
 
-// #play minesweeper
-
-const minesweeperMatch = submittedCommand.match(
-    /^play\s+minesweeper(?:\s+(.+))?$/i
-);
-
-if (minesweeperMatch) {
-    const difficulty = (minesweeperMatch[1] || "").toLowerCase().trim();
-
-    input.value = "";
-    result.replaceChildren();
-
-    if (!["easy", "med", "medium", "hard"].includes(difficulty)) {
-        result.textContent =
-            "Usage: play minesweeper easy, med or hard";
-        return;
-    }
-
-    startMinesweeper(
-        difficulty === "medium" ? "med" : difficulty
-    );
-
-    return;
-}
-
 
 const savedBg = localStorage.getItem("master_bg");
 const savedText = localStorage.getItem("master_text");
@@ -2747,7 +2722,30 @@ if (
     }
 
     historyIndex = commandHistory.length;
+// #play minesweeper
 
+const minesweeperMatch = submittedCommand.match(
+    /^play\s+minesweeper(?:\s+(.+))?$/i
+);
+
+if (minesweeperMatch) {
+    const difficulty = (minesweeperMatch[1] || "").toLowerCase().trim();
+
+    input.value = "";
+    result.replaceChildren();
+
+    if (!["easy", "med", "medium", "hard"].includes(difficulty)) {
+        result.textContent =
+            "Usage: play minesweeper easy, med or hard";
+        return;
+    }
+
+    startMinesweeper(
+        difficulty === "medium" ? "med" : difficulty
+    );
+
+    return;
+}
     // #clear command
 
     if (submittedCommand.toLowerCase() === "clear") {
