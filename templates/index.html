@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 63;
+        const HTML_VERSION = 64;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -2528,71 +2528,120 @@ function showGraph(command) {
             zoomAt(factor, pixelX, pixelY);
         }, {passive: false});
 
-        // Phone/tablet pinch zoom.
-        const pointers = new Map();
-        let pinchDistance = null;
+        
+// Mouse, touch and trackpad interaction.
+const pointers = new Map();
+let pinchDistance = null;
+let lastPointer = null;
 
-        canvas.addEventListener("pointerdown", event => {
-            canvas.setPointerCapture(event.pointerId);
+canvas.addEventListener("pointerdown", event => {
+    canvas.setPointerCapture(event.pointerId);
 
-            pointers.set(event.pointerId, {
-                x: event.clientX,
-                y: event.clientY
-            });
+    pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY
+    });
 
-            if (pointers.size === 2) {
-                const points = [...pointers.values()];
+    if (pointers.size === 1) {
+        lastPointer = {
+            x: event.clientX,
+            y: event.clientY
+        };
+    }
 
-                pinchDistance = Math.hypot(
-                    points[0].x - points[1].x,
-                    points[0].y - points[1].y
-                );
-            }
-        });
+    if (pointers.size === 2) {
+        const points = [...pointers.values()];
 
-        canvas.addEventListener("pointermove", event => {
-            if (!pointers.has(event.pointerId)) return;
+        pinchDistance = Math.hypot(
+            points[0].x - points[1].x,
+            points[0].y - points[1].y
+        );
 
-            pointers.set(event.pointerId, {
-                x: event.clientX,
-                y: event.clientY
-            });
+        lastPointer = null;
+    }
+});
 
-            if (pointers.size !== 2 || !pinchDistance) return;
+canvas.addEventListener("pointermove", event => {
+    if (!pointers.has(event.pointerId)) return;
 
-            const points = [...pointers.values()];
+    const previous = pointers.get(event.pointerId);
 
-            const newDistance = Math.hypot(
-                points[0].x - points[1].x,
-                points[0].y - points[1].y
-            );
+    pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY
+    });
 
-            if (newDistance < 1) return;
+    // Two fingers: pinch to zoom.
+    if (pointers.size === 2) {
+        const points = [...pointers.values()];
 
-            const rect = canvas.getBoundingClientRect();
+        const newDistance = Math.hypot(
+            points[0].x - points[1].x,
+            points[0].y - points[1].y
+        );
 
+        if (pinchDistance && newDistance > 0) {
             const middleX = (points[0].x + points[1].x) / 2;
             const middleY = (points[0].y + points[1].y) / 2;
 
-            const pixelX = (middleX - rect.left) / rect.width * width;
-            const pixelY = (middleY - rect.top) / rect.height * height;
+            const rect = canvas.getBoundingClientRect();
+
+            const pixelX =
+                (middleX - rect.left) / rect.width * width;
+
+            const pixelY =
+                (middleY - rect.top) / rect.height * height;
 
             zoomAt(pinchDistance / newDistance, pixelX, pixelY);
-
-            pinchDistance = newDistance;
-        });
-
-        function endPointer(event) {
-            pointers.delete(event.pointerId);
-
-            if (pointers.size < 2) {
-                pinchDistance = null;
-            }
         }
 
-        canvas.addEventListener("pointerup", endPointer);
-        canvas.addEventListener("pointercancel", endPointer);
-        canvas.addEventListener("lostpointercapture", endPointer);
+        pinchDistance = newDistance;
+        return;
+    }
+
+    // One finger or mouse: drag to move around.
+    if (pointers.size === 1 && lastPointer) {
+        const rect = canvas.getBoundingClientRect();
+
+        const dx =
+            (event.clientX - lastPointer.x) / rect.width * span;
+
+        const dy =
+            (event.clientY - lastPointer.y) / rect.height * span;
+
+        centreX -= dx;
+        centreY += dy;
+
+        lastPointer = {
+            x: event.clientX,
+            y: event.clientY
+        };
+
+        draw();
+    }
+});
+
+function endPointer(event) {
+    pointers.delete(event.pointerId);
+
+    pinchDistance = null;
+
+    if (pointers.size === 1) {
+        const remaining = [...pointers.values()][0];
+
+        lastPointer = {
+            x: remaining.x,
+            y: remaining.y
+        };
+    } else {
+        lastPointer = null;
+    }
+}
+
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("lostpointercapture", endPointer);
+
 
         draw();
 
