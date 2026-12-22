@@ -2212,6 +2212,7 @@ function graphCompile(expression) {
     return result;
 }
 
+
 function showGraph(command) {
     const equations = command
         .replace(/^graph\s*/i, "")
@@ -2258,6 +2259,10 @@ function showGraph(command) {
         closeButton.type = "button";
         closeButton.onclick = () => result.replaceChildren();
 
+        const resetButton = document.createElement("button");
+        resetButton.textContent = "Reset zoom";
+        resetButton.type = "button";
+
         const legend = document.createElement("div");
         legend.style.margin = "12px";
         legend.style.fontSize = "16px";
@@ -2269,192 +2274,347 @@ function showGraph(command) {
             legend.appendChild(item);
         });
 
+        // Square graph canvas.
         const canvas = document.createElement("canvas");
-        canvas.width = 1000;
-        canvas.height = 650;
-        canvas.style.width = "min(95vw, 1000px)";
+        canvas.width = 900;
+        canvas.height = 900;
+        canvas.style.width = "min(92vw, 700px)";
         canvas.style.height = "auto";
+        canvas.style.aspectRatio = "1 / 1";
+        canvas.style.display = "block";
         canvas.style.background = "white";
         canvas.style.border = "1px solid #777";
         canvas.style.borderRadius = "8px";
-        canvas.style.display = "block";
         canvas.style.margin = "15px auto";
+        canvas.style.touchAction = "none";
+        canvas.style.cursor = "crosshair";
 
-        result.append(heading, closeButton, legend, canvas);
+        result.append(
+            heading,
+            closeButton,
+            resetButton,
+            legend,
+            canvas
+        );
 
         const ctx = canvas.getContext("2d");
         const width = canvas.width;
         const height = canvas.height;
 
-        // Estimate the vertical centre of each curve.
-        let yValues = [];
-
-        graphs.forEach(graph => {
-            for (let x = -10; x <= 10; x += 0.5) {
-                let y = 0;
-
-                for (let iteration = 0; iteration < 30; iteration++) {
-                    const value = graph.calculate({x, y});
-                    const derivative =
-                        (
-                            graph.calculate({x, y: y + 0.001}) -
-                            graph.calculate({x, y: y - 0.001})
-                        ) / 0.002;
-
-                    if (
-                        !Number.isFinite(value) ||
-                        !Number.isFinite(derivative) ||
-                        Math.abs(derivative) < 0.000001
-                    ) break;
-
-                    y -= value / derivative;
-
-                    if (!Number.isFinite(y) || Math.abs(y) > 1000000) break;
-                }
-
-                const error = graph.calculate({x, y});
-
-                if (
-                    Number.isFinite(y) &&
-                    Number.isFinite(error) &&
-                    Math.abs(error) < 0.01
-                ) {
-                    yValues.push(y);
-                }
-            }
-        });
-
-        let minY = -10;
-        let maxY = 10;
-
-        if (yValues.length > 5) {
-            minY = Math.min(...yValues);
-            maxY = Math.max(...yValues);
-
-            if (maxY - minY < 2) {
-                minY -= 5;
-                maxY += 5;
-            } else {
-                const padding = (maxY - minY) * 0.12;
-                minY -= padding;
-                maxY += padding;
-            }
-        }
-
-        const minX = -10;
-        const maxX = 10;
+        // Equal scale on both axes.
+        let centreX = 0;
+        let centreY = 0;
+        let span = 20;
 
         function screenX(x) {
-            return (x - minX) / (maxX - minX) * width;
+            return (x - centreX) / span * width + width / 2;
         }
 
         function screenY(y) {
-            return height - (y - minY) / (maxY - minY) * height;
+            return height / 2 - (y - centreY) / span * height;
         }
 
-        // Background and grid.
-        ctx.fillStyle = "white";
-        ctx.fillRect(0, 0, width, height);
-
-        ctx.strokeStyle = "#dddddd";
-        ctx.lineWidth = 1;
-
-        for (let i = 0; i <= 20; i++) {
-            const x = i * width / 20;
-            const y = i * height / 20;
-
-            ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, height);
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(width, y);
-            ctx.stroke();
+        function worldX(pixel) {
+            return centreX + (pixel / width - 0.5) * span;
         }
 
-        // Axes.
-        ctx.strokeStyle = "#555555";
-        ctx.lineWidth = 2;
-
-        if (minY <= 0 && maxY >= 0) {
-            ctx.beginPath();
-            ctx.moveTo(0, screenY(0));
-            ctx.lineTo(width, screenY(0));
-            ctx.stroke();
+        function worldY(pixel) {
+            return centreY + (0.5 - pixel / height) * span;
         }
 
-        ctx.beginPath();
-        ctx.moveTo(screenX(0), 0);
-        ctx.lineTo(screenX(0), height);
-        ctx.stroke();
+        function niceStep(range) {
+            const rough = range / 10;
+            const power = Math.pow(10, Math.floor(Math.log10(rough)));
+            const fraction = rough / power;
 
-        // Marching squares: draw the zero-contour of each equation.
-        graphs.forEach(graph => {
-            ctx.strokeStyle = graph.colour;
-            ctx.lineWidth = 3;
-            ctx.beginPath();
+            if (fraction < 1.5) return power;
+            if (fraction < 3.5) return 2 * power;
+            if (fraction < 7.5) return 5 * power;
+            return 10 * power;
+        }
 
-            const columns = 180;
-            const rows = 120;
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillStyle = "white";
+            ctx.fillRect(0, 0, width, height);
 
-            for (let i = 0; i < columns; i++) {
-                for (let j = 0; j < rows; j++) {
-                    const x1 = minX + i / columns * (maxX - minX);
-                    const x2 = minX + (i + 1) / columns * (maxX - minX);
-                    const y1 = maxY - j / rows * (maxY - minY);
-                    const y2 = maxY - (j + 1) / rows * (maxY - minY);
+            const minX = centreX - span / 2;
+            const maxX = centreX + span / 2;
+            const minY = centreY - span / 2;
+            const maxY = centreY + span / 2;
 
-                    const corners = [
-                        {x: x1, y: y1},
-                        {x: x2, y: y1},
-                        {x: x2, y: y2},
-                        {x: x1, y: y2}
-                    ];
+            const step = niceStep(span);
 
-                    const values = corners.map(point =>
-                        graph.calculate(point)
-                    );
+            // Grid and numbered markers.
+            ctx.font = "15px Arial";
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = "#e2e2e2";
+            ctx.fillStyle = "#555";
 
-                    if (values.some(value => !Number.isFinite(value))) continue;
+            const firstX = Math.ceil(minX / step) * step;
+            const firstY = Math.ceil(minY / step) * step;
 
-                    const edges = [
-                        [0, 1], [1, 2], [2, 3], [3, 0]
-                    ];
+            for (let x = firstX; x <= maxX; x += step) {
+                const px = screenX(x);
 
-                    const crossings = [];
+                ctx.beginPath();
+                ctx.moveTo(px, 0);
+                ctx.lineTo(px, height);
+                ctx.stroke();
+            }
 
-                    edges.forEach(([a, b]) => {
-                        const va = values[a];
-                        const vb = values[b];
+            for (let y = firstY; y <= maxY; y += step) {
+                const py = screenY(y);
 
-                        if ((va < 0 && vb >= 0) || (va >= 0 && vb < 0)) {
-                            const t = va / (va - vb);
+                ctx.beginPath();
+                ctx.moveTo(0, py);
+                ctx.lineTo(width, py);
+                ctx.stroke();
+            }
 
-                            crossings.push({
-                                x: corners[a].x + t * (corners[b].x - corners[a].x),
-                                y: corners[a].y + t * (corners[b].y - corners[a].y)
-                            });
-                        }
-                    });
+            // Axes.
+            ctx.strokeStyle = "#333";
+            ctx.lineWidth = 2;
 
-                    for (let k = 0; k + 1 < crossings.length; k += 2) {
-                        ctx.moveTo(
-                            screenX(crossings[k].x),
-                            screenY(crossings[k].y)
-                        );
+            if (minY <= 0 && maxY >= 0) {
+                ctx.beginPath();
+                ctx.moveTo(0, screenY(0));
+                ctx.lineTo(width, screenY(0));
+                ctx.stroke();
+            }
 
-                        ctx.lineTo(
-                            screenX(crossings[k + 1].x),
-                            screenY(crossings[k + 1].y)
+            if (minX <= 0 && maxX >= 0) {
+                ctx.beginPath();
+                ctx.moveTo(screenX(0), 0);
+                ctx.lineTo(screenX(0), height);
+                ctx.stroke();
+            }
+
+            // Axis tick marks and numbers.
+            ctx.fillStyle = "#333";
+            ctx.strokeStyle = "#333";
+            ctx.lineWidth = 2;
+
+            for (let x = firstX; x <= maxX; x += step) {
+                const px = screenX(x);
+
+                if (minY <= 0 && maxY >= 0) {
+                    const axisY = screenY(0);
+
+                    ctx.beginPath();
+                    ctx.moveTo(px, axisY - 6);
+                    ctx.lineTo(px, axisY + 6);
+                    ctx.stroke();
+
+                    if (Math.abs(x) > step * 0.001) {
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "top";
+                        ctx.fillText(Number(x.toPrecision(5)), px, axisY + 9);
+                    }
+                }
+            }
+
+            for (let y = firstY; y <= maxY; y += step) {
+                const py = screenY(y);
+
+                if (minX <= 0 && maxX >= 0) {
+                    const axisX = screenX(0);
+
+                    ctx.beginPath();
+                    ctx.moveTo(axisX - 6, py);
+                    ctx.lineTo(axisX + 6, py);
+                    ctx.stroke();
+
+                    if (Math.abs(y) > step * 0.001) {
+                        ctx.textAlign = "right";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(
+                            Number(y.toPrecision(5)),
+                            axisX - 10,
+                            py
                         );
                     }
                 }
             }
 
-            ctx.stroke();
+            // Draw each equation using marching squares.
+            graphs.forEach(graph => {
+                ctx.strokeStyle = graph.colour;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+
+                const columns = 180;
+                const rows = 180;
+
+                for (let i = 0; i < columns; i++) {
+                    for (let j = 0; j < rows; j++) {
+                        const x1 = minX + i / columns * span;
+                        const x2 = minX + (i + 1) / columns * span;
+                        const y1 = maxY - j / rows * span;
+                        const y2 = maxY - (j + 1) / rows * span;
+
+                        const corners = [
+                            {x: x1, y: y1},
+                            {x: x2, y: y1},
+                            {x: x2, y: y2},
+                            {x: x1, y: y2}
+                        ];
+
+                        const values = corners.map(point =>
+                            graph.calculate(point)
+                        );
+
+                        if (values.some(value => !Number.isFinite(value))) {
+                            continue;
+                        }
+
+                        const edges = [
+                            [0, 1],
+                            [1, 2],
+                            [2, 3],
+                            [3, 0]
+                        ];
+
+                        const crossings = [];
+
+                        edges.forEach(([a, b]) => {
+                            const va = values[a];
+                            const vb = values[b];
+
+                            if (
+                                (va < 0 && vb >= 0) ||
+                                (va >= 0 && vb < 0)
+                            ) {
+                                const t = va / (va - vb);
+
+                                crossings.push({
+                                    x: corners[a].x +
+                                        t * (corners[b].x - corners[a].x),
+                                    y: corners[a].y +
+                                        t * (corners[b].y - corners[a].y)
+                                });
+                            }
+                        });
+
+                        for (let k = 0; k + 1 < crossings.length; k += 2) {
+                            ctx.moveTo(
+                                screenX(crossings[k].x),
+                                screenY(crossings[k].y)
+                            );
+
+                            ctx.lineTo(
+                                screenX(crossings[k + 1].x),
+                                screenY(crossings[k + 1].y)
+                            );
+                        }
+                    }
+                }
+
+                ctx.stroke();
+            });
+        }
+
+        // Zoom towards a particular point on the graph.
+        function zoomAt(factor, pixelX, pixelY) {
+            const anchorX = worldX(pixelX);
+            const anchorY = worldY(pixelY);
+
+            span = Math.max(0.05, Math.min(100000, span * factor));
+
+            centreX = anchorX - (pixelX / width - 0.5) * span;
+            centreY = anchorY - (0.5 - pixelY / height) * span;
+
+            draw();
+        }
+
+        // Reset button.
+        resetButton.onclick = () => {
+            centreX = 0;
+            centreY = 0;
+            span = 20;
+            draw();
+        };
+
+        // PC mouse-wheel zoom.
+        canvas.addEventListener("wheel", event => {
+            event.preventDefault();
+
+            const rect = canvas.getBoundingClientRect();
+            const pixelX = (event.clientX - rect.left) / rect.width * width;
+            const pixelY = (event.clientY - rect.top) / rect.height * height;
+
+            const factor = event.deltaY < 0 ? 0.85 : 1.18;
+
+            zoomAt(factor, pixelX, pixelY);
+        }, {passive: false});
+
+        // Phone/tablet pinch zoom.
+        const pointers = new Map();
+        let pinchDistance = null;
+
+        canvas.addEventListener("pointerdown", event => {
+            canvas.setPointerCapture(event.pointerId);
+
+            pointers.set(event.pointerId, {
+                x: event.clientX,
+                y: event.clientY
+            });
+
+            if (pointers.size === 2) {
+                const points = [...pointers.values()];
+
+                pinchDistance = Math.hypot(
+                    points[0].x - points[1].x,
+                    points[0].y - points[1].y
+                );
+            }
         });
+
+        canvas.addEventListener("pointermove", event => {
+            if (!pointers.has(event.pointerId)) return;
+
+            pointers.set(event.pointerId, {
+                x: event.clientX,
+                y: event.clientY
+            });
+
+            if (pointers.size !== 2 || !pinchDistance) return;
+
+            const points = [...pointers.values()];
+
+            const newDistance = Math.hypot(
+                points[0].x - points[1].x,
+                points[0].y - points[1].y
+            );
+
+            if (newDistance < 1) return;
+
+            const rect = canvas.getBoundingClientRect();
+
+            const middleX = (points[0].x + points[1].x) / 2;
+            const middleY = (points[0].y + points[1].y) / 2;
+
+            const pixelX = (middleX - rect.left) / rect.width * width;
+            const pixelY = (middleY - rect.top) / rect.height * height;
+
+            zoomAt(pinchDistance / newDistance, pixelX, pixelY);
+
+            pinchDistance = newDistance;
+        });
+
+        function endPointer(event) {
+            pointers.delete(event.pointerId);
+
+            if (pointers.size < 2) {
+                pinchDistance = null;
+            }
+        }
+
+        canvas.addEventListener("pointerup", endPointer);
+        canvas.addEventListener("pointercancel", endPointer);
+        canvas.addEventListener("lostpointercapture", endPointer);
+
+        draw();
 
     } catch (error) {
         result.textContent = "Graph error: " + error.message;
