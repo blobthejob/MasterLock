@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 62;
+        const HTML_VERSION = 63;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -2514,14 +2514,6 @@ function showGraph(command) {
 
             draw();
         }
-
-        // Reset button.
-        resetButton.onclick = () => {
-            centreX = 0;
-            centreY = 0;
-            span = 20;
-            draw();
-        };
 
         // PC mouse-wheel zoom.
         canvas.addEventListener("wheel", event => {
