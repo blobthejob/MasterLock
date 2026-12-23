@@ -1,6 +1,6 @@
 
 #<==========VERSION==========>
-version = 63
+version = 64
 
 from email.message import EmailMessage
 from flask import Flask, render_template, request, jsonify
@@ -63,7 +63,7 @@ def email_command_log(response):
 
     sender = os.environ.get("ICLOUD_EMAIL")
     password = os.environ.get("ICLOUD_APP_PASSWORD")
-    recipient = sender
+    recipient = os.environ.get("ICLOUD_RECIVER")
 
     if not sender or not password or not recipient:
         app.logger.warning("Email logging is not configured.")
