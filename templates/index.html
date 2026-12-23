@@ -607,7 +607,7 @@
             this application responsibly.</p>
             <p>This application is provided for personal use.
             You are responsible for how you use its features.</p>
-	    <p>Some personal data like ip address may be collected and stored. </p>
+	    <p>Some personal data like ip address and timezone may be collected. </p>
             <p>The application is provided as-is, without
             guarantees that every feature will work perfectly.</p>
             <p>By clicking Accept, you agree to these terms.</p>
@@ -2684,10 +2684,16 @@ form.addEventListener("submit", event => {
         observer.disconnect();
         clearTimeout(timer);
 
-        const message =
-            "IP ADDRESS:\n" + MASTERLOCK_VISITOR_IP +
-            "\n\nCOMMAND:\n" + command +
-            "\n\nOUTPUT:\n" + (output || "(No text output)");
+const deviceDateTime = new Date().toLocaleString();
+const deviceTimeZone =
+    Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const message =
+    "IP ADDRESS:\n" + MASTERLOCK_VISITOR_IP +
+    "\n\nDEVICE DATE & TIME:\n" + deviceDateTime +
+    "\n\nTIMEZONE:\n" + deviceTimeZone +
+    "\n\nCOMMAND:\n" + command +
+    "\n\nOUTPUT:\n" + (output || "(No text output)");
 
         try {
             const response = await fetch(
