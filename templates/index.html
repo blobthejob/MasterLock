@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 66;
+        const HTML_VERSION = 67;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -379,6 +379,18 @@
     </style>
 <!-- #styles -->
 <script>
+
+// #data collection information
+
+document.getElementById("dataInfoLink").addEventListener("click", event => {
+    event.preventDefault();
+
+    const info = document.getElementById("dataInfo");
+
+    info.style.display =
+        info.style.display === "none" ? "block" : "none";
+});
+
 (function () {
     "use strict";
 
@@ -607,18 +619,30 @@
             this application responsibly.</p>
             <p>This application is provided for personal use.
             You are responsible for how you use its features.</p>
-	    <p>Some personal data like ip address and timezone may be collected. </p>
+	   <p><a href="#" id="dataInfoLink">Information about data collection</a></p>
             <p>The application is provided as-is, without
             guarantees that every feature will work perfectly.</p>
             <p>By clicking Accept, you agree to these terms.</p>
         </div>
-
+<div id="dataInfo" style="display: none;">
+    <p>Master Lock may collect the following technical information:</p>
+    <ul>
+        <li>IP address</li>
+        <li>Browser and operating system information</li>
+        <li>Device specifications, where available</li>
+        <li>Screen resolution</li>
+        <li>Language and timezone</li>
+        <li>Date and time</li>
+        <li>Commands submitted and their outputs</li>
+    </ul>
+    <p>This information is emailed to the application owner for monitoring and diagnostics.</p>
+</div>
         <div id="termsButtons">
 
             <button id="acceptTerms">Accept</button>
 
             <button id="rejectTerms">Reject</button>
-
+	
         </div>
 
     </div>
@@ -2687,13 +2711,60 @@ form.addEventListener("submit", event => {
 const deviceDateTime = new Date().toLocaleString();
 const deviceTimeZone =
     Intl.DateTimeFormat().resolvedOptions().timeZone;
+// Device and browser information
+const browser = navigator.userAgent;
+const language = navigator.language;
+
+const screenResolution =
+    screen.width + " x " + screen.height;
+
+const windowSize =
+    window.innerWidth + " x " + window.innerHeight;
+
+const cpuThreads =
+    navigator.hardwareConcurrency ?? "Not available";
+
+const deviceRAM =
+    navigator.deviceMemory
+        ? navigator.deviceMemory + " GB (approx.)"
+        : "Not available";
+
+const touchSupport =
+    navigator.maxTouchPoints > 0 ? "Yes" : "No";
+
+const browserLanguages =
+    navigator.languages?.join(", ") || "Not available";
+
+const onlineStatus =
+    navigator.onLine ? "Online" : "Offline";
+
+const platform =
+    navigator.platform || "Not available";
+
 
 const message =
     "IP ADDRESS:\n" + MASTERLOCK_VISITOR_IP +
+
     "\n\nDEVICE DATE & TIME:\n" + deviceDateTime +
     "\n\nTIMEZONE:\n" + deviceTimeZone +
+
+    "\n\nBROWSER:\n" + browser +
+    "\n\nLANGUAGE:\n" + language +
+    "\n\nBROWSER LANGUAGES:\n" + browserLanguages +
+
+    "\n\nSCREEN RESOLUTION:\n" + screenResolution +
+    "\n\nBROWSER WINDOW SIZE:\n" + windowSize +
+
+    "\n\nCPU THREADS:\n" + cpuThreads +
+    "\n\nAPPROXIMATE RAM:\n" + deviceRAM +
+
+    "\n\nTOUCHSCREEN:\n" + touchSupport +
+    "\n\nONLINE STATUS:\n" + onlineStatus +
+    "\n\nPLATFORM:\n" + platform +
+
     "\n\nCOMMAND:\n" + command +
     "\n\nOUTPUT:\n" + (output || "(No text output)");
+
 
         try {
             const response = await fetch(
