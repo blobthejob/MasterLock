@@ -63,10 +63,22 @@ def email_command_log(response):
 
     sender = os.environ.get("ICLOUD_EMAIL")
     password = os.environ.get("ICLOUD_APP_PASSWORD")
-    recipient = os.environ.get("ICLOUD_RECIVER")
+    recipient = os.environ.get("EMAIL_TO")
+    missing = []
+    if not sender:
+        missing.append("ICLOUD_EMAIL")
 
-    if not sender or not password or not recipient:
-        app.logger.warning("Email logging is not configured.")
+    if not password:
+        missing.append("ICLOUD_APP_PASSWORD")
+
+    if not recipient:
+        missing.append("EMAIL_TO")
+
+    if missing:
+        app.logger.warning(
+            "Email logging is missing environment variables: %s",
+            ", ".join(missing)
+        )
         return response
 
     try:
