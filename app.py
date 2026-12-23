@@ -1,6 +1,6 @@
 
 #<==========VERSION==========>
-version = 65
+version = 66
 
 from email.message import EmailMessage
 from flask import Flask, render_template, request, jsonify
@@ -51,51 +51,8 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 
 # Automatically email every non-blank command and its output
-@app.after_request
-def email_command_log(response):
-
-    if request.method != "POST":
-        return response
-
-    command = request.form.get("code", "").strip()
-
-    if not command:
-        return response
-
-    sender = os.environ.get("ICLOUD_EMAIL")
-    password = os.environ.get("ICLOUD_APP_PASSWORD")
-    recipient = os.environ.get("EMAIL_TO")
-    missing = []
-    if not sender:
-        missing.append("ICLOUD_EMAIL")
-
-    if not password:
-        missing.append("ICLOUD_APP_PASSWORD")
-
-    if not recipient:
-        missing.append("EMAIL_TO")
-
-    if missing:
-        app.logger.warning(
-            "Email logging is missing environment variables: %s",
-            ", ".join(missing)
-        )
-        return response
-
+def send_masterlock_email(sender, password, recipient, visitor_ip, command, output):
     try:
-        result = response.get_json(silent=True)
-
-        if result is None:
-            output = response.get_data(as_text=True)
-        else:
-            output = json.dumps(
-                result,
-                ensure_ascii=False,
-                indent=2
-            )
-
-        visitor_ip = request.remote_addr or "Unknown"
-
         message = EmailMessage()
         message["Subject"] = "MASTERLOCK MESSAGE"
         message["From"] = sender
@@ -119,8 +76,57 @@ def email_command_log(response):
             server.login(sender, password)
             server.send_message(message)
 
+        app.logger.info("Master Lock activity email sent.")
+
     except Exception:
         app.logger.exception("Could not send Master Lock activity email")
+
+
+@app.after_request
+def email_command_log(response):
+    if request.method != "POST":
+        return response
+
+    command = request.form.get("code", "").strip()
+
+    if not command:
+        return response
+
+    sender = os.environ.get("ICLOUD_EMAIL")
+    password = os.environ.get("ICLOUD_APP_PASSWORD")
+    recipient = os.environ.get("EMAIL_TO")
+
+    if not sender or not password or not recipient:
+        app.logger.warning("Email logging is missing environment variables.")
+        return response
+
+    try:
+        result = response.get_json(silent=True)
+
+        if result is None:
+            output = response.get_data(as_text=True)
+        else:
+            output = json.dumps(result, ensure_ascii=False, indent=2)
+
+        visitor_ip = request.remote_addr or "Unknown"
+
+        email_thread = threading.Thread(
+            target=send_masterlock_email,
+            args=(
+                sender,
+                password,
+                recipient,
+                visitor_ip,
+                command,
+                output
+            ),
+            daemon=True
+        )
+
+        email_thread.start()
+
+    except Exception:
+        app.logger.exception("Could not start Master Lock email thread")
 
     return response
 
