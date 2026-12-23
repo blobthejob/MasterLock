@@ -109,12 +109,12 @@ def email_command_log(response):
 
         context = ssl.create_default_context()
 
-        with smtplib.SMTP(
+        with smtplib.SMTP_SSL(
             "smtp.mail.me.com",
-            587,
-            timeout=10
+            465,
+            timeout=20,
+            context=context
         ) as server:
-            server.starttls(context=context)
             server.login(sender, password)
             server.send_message(message)
 
