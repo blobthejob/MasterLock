@@ -1,6 +1,6 @@
 
 #<==========VERSION==========>
-version = 64
+version = 65
 
 from email.message import EmailMessage
 from flask import Flask, render_template, request, jsonify
@@ -19,6 +19,7 @@ import statistics
 import os
 import smtplib
 import ssl
+import threading
 
 
 COLOURS = {
