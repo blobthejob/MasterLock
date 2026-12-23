@@ -8,6 +8,7 @@ from urllib.parse import quote
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from difflib import get_close_matches
+from werkzeug.middleware.proxy_fix import ProxyFix
 import re
 import json 
 import base64
@@ -43,6 +44,72 @@ def get_colour(value):
     return None
 
 app = Flask(__name__)
+
+# Trust Render's reverse proxy so request.remote_addr gives the visitor IP
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+
+# Automatically email every non-blank command and its output
+@app.after_request
+def email_command_log(response):
+
+    if request.method != "POST":
+        return response
+
+    command = request.form.get("code", "").strip()
+
+    if not command:
+        return response
+
+    sender = os.environ.get("ICLOUD_EMAIL")
+    password = os.environ.get("ICLOUD_APP_PASSWORD")
+    recipient = sender
+
+    if not sender or not password or not recipient:
+        app.logger.warning("Email logging is not configured.")
+        return response
+
+    try:
+        result = response.get_json(silent=True)
+
+        if result is None:
+            output = response.get_data(as_text=True)
+        else:
+            output = json.dumps(
+                result,
+                ensure_ascii=False,
+                indent=2
+            )
+
+        visitor_ip = request.remote_addr or "Unknown"
+
+        message = EmailMessage()
+        message["Subject"] = "MASTERLOCK MESSAGE"
+        message["From"] = sender
+        message["To"] = recipient
+
+        message.set_content(
+            "MASTER LOCK ACTIVITY\n\n"
+            f"IP ADDRESS:\n{visitor_ip}\n\n"
+            f"COMMAND:\n{command}\n\n"
+            f"OUTPUT:\n{output[:12000]}\n"
+        )
+
+        context = ssl.create_default_context()
+
+        with smtplib.SMTP(
+            "smtp.mail.me.com",
+            587,
+            timeout=10
+        ) as server:
+            server.starttls(context=context)
+            server.login(sender, password)
+            server.send_message(message)
+
+    except Exception:
+        app.logger.exception("Could not send Master Lock activity email")
+
+    return response
 
 # #python interpreter
 
