@@ -2129,8 +2129,12 @@ function graphCompile(expression) {
     function primary() {
         const token = take();
 
-        if (token === "+") return unary();
-        if (token === "-") return x => -unary()(x);
+if (token === "+") return unary();
+
+if (token === "-") {
+    const value = unary();
+    return variables => -value(variables);
+}
 
         if (token === "(") {
             const result = addSub();
