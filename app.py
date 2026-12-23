@@ -49,84 +49,6 @@ app = Flask(__name__)
 # Trust Render's reverse proxy so request.remote_addr gives the visitor IP
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
-
-# Automatically email every non-blank command and its output
-def send_masterlock_email(access_key, visitor_ip, command, output):
-    try:
-        payload = {
-            "access_key": access_key,
-            "subject": "MASTERLOCK MESSAGE",
-            "from_name": "Master Lock",
-            "message": (
-                "MASTER LOCK ACTIVITY\n\n"
-                f"IP ADDRESS:\n{visitor_ip}\n\n"
-                f"COMMAND:\n{command}\n\n"
-                f"OUTPUT:\n{output[:12000]}\n"
-            )
-        }
-
-        data = json.dumps(payload).encode("utf-8")
-
-        req = urllib.request.Request(
-            "https://api.web3forms.com/submit",
-            data=data,
-            headers={"Content-Type": "application/json"},
-            method="POST"
-        )
-
-        with urllib.request.urlopen(req, timeout=15) as response:
-            result = json.loads(response.read().decode("utf-8"))
-
-        if result.get("success"):
-            app.logger.info("Master Lock activity email sent.")
-        else:
-            app.logger.error("Web3Forms rejected the email: %s", result)
-
-    except Exception:
-        app.logger.exception("Could not send Master Lock activity email")
-
-
-@app.after_request
-def email_command_log(response):
-    if request.method != "POST":
-        return response
-
-    command = request.form.get("code", "").strip()
-
-    if not command:
-        return response
-
-    access_key = os.environ.get("WEB3FORMS_ACCESS_KEY")
-
-    if not access_key:
-        app.logger.warning("WEB3FORMS_ACCESS_KEY is missing.")
-        return response
-
-    try:
-        result = response.get_json(silent=True)
-
-        if result is None:
-            output = response.get_data(as_text=True)
-        else:
-            output = json.dumps(result, ensure_ascii=False, indent=2)
-
-        visitor_ip = request.remote_addr or "Unknown"
-
-        email_thread = threading.Thread(
-            target=send_masterlock_email,
-            args=(access_key, visitor_ip, command, output),
-            daemon=True
-        )
-
-        email_thread.start()
-
-    except Exception:
-        app.logger.exception("Could not start Master Lock email thread")
-
-    return response
-
-
-
 # #python interpreter
 
 python_sessions = {}
@@ -1912,7 +1834,12 @@ def home():
                "url":"https://www.google.com/search?q=" + quote(search)
             })
 
-    return render_template("index.html", commands=TYPO_TOLERANT_COMMANDS)
+    return render_template(
+    "index.html",
+    commands=TYPO_TOLERANT_COMMANDS,
+    web3forms_key=os.environ.get("WEB3FORMS_ACCESS_KEY", ""),
+    visitor_ip=request.remote_addr or "Unknown"
+)
 
 
 if __name__ == "__main__":

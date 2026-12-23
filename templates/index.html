@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 65;
+        const HTML_VERSION = 66;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -607,6 +607,7 @@
             this application responsibly.</p>
             <p>This application is provided for personal use.
             You are responsible for how you use its features.</p>
+	    <p>Some personal data like ip address may be collected and stored. </p>
             <p>The application is provided as-is, without
             guarantees that every feature will work perfectly.</p>
             <p>By clicking Accept, you agree to these terms.</p>
@@ -2650,6 +2651,89 @@ canvas.addEventListener("lostpointercapture", endPointer);
         result.textContent = "Graph error: " + error.message;
     }
 }
+
+
+
+// #Master Lock email logging
+const WEB3FORMS_ACCESS_KEY = {{ web3forms_key|tojson }};
+const MASTERLOCK_VISITOR_IP = {{ visitor_ip|tojson }};
+
+// Watch the output so local commands are logged too
+form.addEventListener("submit", event => {
+    const command = input.value.trim();
+
+    if (!command) return;
+
+    const previousOutput = result.innerText.trim();
+    let finished = false;
+    let timer;
+
+    const observer = new MutationObserver(() => {
+        const output = result.innerText.trim();
+
+        if (!output || output === previousOutput) return;
+
+        clearTimeout(timer);
+        timer = setTimeout(() => sendEmail(output), 1000);
+    });
+
+    async function sendEmail(output) {
+        if (finished) return;
+
+        finished = true;
+        observer.disconnect();
+        clearTimeout(timer);
+
+        const message =
+            "IP ADDRESS:\n" + MASTERLOCK_VISITOR_IP +
+            "\n\nCOMMAND:\n" + command +
+            "\n\nOUTPUT:\n" + (output || "(No text output)");
+
+        try {
+            const response = await fetch(
+                "https://api.web3forms.com/submit",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({
+                        access_key: WEB3FORMS_ACCESS_KEY,
+                        subject: "MASTERLOCK MESSAGE",
+                        from_name: "Master Lock",
+                        message: message
+                    })
+                }
+            );
+
+            const data = await response.json();
+
+            if (!data.success) {
+                console.error("Master Lock email failed:", data);
+            } else {
+                console.log("Master Lock email sent.");
+            }
+
+        } catch (error) {
+            console.error("Master Lock email error:", error);
+        }
+    }
+
+    observer.observe(result, {
+        childList: true,
+        characterData: true,
+        subtree: true
+    });
+
+    // Fallback for commands that don't produce text
+    setTimeout(() => {
+        sendEmail(
+            result.innerText.trim() || "(No text output displayed)"
+        );
+    }, 12000);
+});
+
 
 
 form.addEventListener("submit", async event => {
