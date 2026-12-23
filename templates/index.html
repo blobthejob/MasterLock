@@ -379,18 +379,6 @@
     </style>
 <!-- #styles -->
 <script>
-
-// #data collection information
-
-document.getElementById("dataInfoLink").addEventListener("click", event => {
-    event.preventDefault();
-
-    const info = document.getElementById("dataInfo");
-
-    info.style.display =
-        info.style.display === "none" ? "block" : "none";
-});
-
 (function () {
     "use strict";
 
@@ -765,6 +753,18 @@ document.getElementById("dataInfoLink").addEventListener("click", event => {
 const termsOverlay = document.getElementById("termsOverlay");
 const acceptTermsButton = document.getElementById("acceptTerms");
 const rejectTermsButton = document.getElementById("rejectTerms");
+
+// #data collection information
+
+const dataInfoLink = document.getElementById("dataInfoLink");
+const dataInfo = document.getElementById("dataInfo");
+
+dataInfoLink.addEventListener("click", event => {
+    event.preventDefault();
+
+    dataInfo.style.display =
+        dataInfo.style.display === "none" ? "block" : "none";
+});
 
 const TERMS_RETURN_KEY = "master-lock-returning-from-link";
 const TERMS_RETURN_TIME = 30 * 1000;
