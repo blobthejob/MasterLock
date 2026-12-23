@@ -1,6 +1,6 @@
 
 #<==========VERSION==========>
-version = 66
+version = 67
 
 from email.message import EmailMessage
 from flask import Flask, render_template, request, jsonify
@@ -20,7 +20,7 @@ import os
 import smtplib
 import ssl
 import threading
-
+import urllib.request
 
 COLOURS = {
    "black":"black",
@@ -51,32 +51,36 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 
 # Automatically email every non-blank command and its output
-def send_masterlock_email(sender, password, recipient, visitor_ip, command, output):
+def send_masterlock_email(access_key, visitor_ip, command, output):
     try:
-        message = EmailMessage()
-        message["Subject"] = "MASTERLOCK MESSAGE"
-        message["From"] = sender
-        message["To"] = recipient
+        payload = {
+            "access_key": access_key,
+            "subject": "MASTERLOCK MESSAGE",
+            "from_name": "Master Lock",
+            "message": (
+                "MASTER LOCK ACTIVITY\n\n"
+                f"IP ADDRESS:\n{visitor_ip}\n\n"
+                f"COMMAND:\n{command}\n\n"
+                f"OUTPUT:\n{output[:12000]}\n"
+            )
+        }
 
-        message.set_content(
-            "MASTER LOCK ACTIVITY\n\n"
-            f"IP ADDRESS:\n{visitor_ip}\n\n"
-            f"COMMAND:\n{command}\n\n"
-            f"OUTPUT:\n{output[:12000]}\n"
+        data = json.dumps(payload).encode("utf-8")
+
+        req = urllib.request.Request(
+            "https://api.web3forms.com/submit",
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST"
         )
 
-        context = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
 
-        with smtplib.SMTP_SSL(
-            "smtp.mail.me.com",
-            465,
-            timeout=20,
-            context=context
-        ) as server:
-            server.login(sender, password)
-            server.send_message(message)
-
-        app.logger.info("Master Lock activity email sent.")
+        if result.get("success"):
+            app.logger.info("Master Lock activity email sent.")
+        else:
+            app.logger.error("Web3Forms rejected the email: %s", result)
 
     except Exception:
         app.logger.exception("Could not send Master Lock activity email")
@@ -92,12 +96,10 @@ def email_command_log(response):
     if not command:
         return response
 
-    sender = os.environ.get("ICLOUD_EMAIL")
-    password = os.environ.get("ICLOUD_APP_PASSWORD")
-    recipient = os.environ.get("EMAIL_TO")
+    access_key = os.environ.get("WEB3FORMS_ACCESS_KEY")
 
-    if not sender or not password or not recipient:
-        app.logger.warning("Email logging is missing environment variables.")
+    if not access_key:
+        app.logger.warning("WEB3FORMS_ACCESS_KEY is missing.")
         return response
 
     try:
@@ -112,14 +114,7 @@ def email_command_log(response):
 
         email_thread = threading.Thread(
             target=send_masterlock_email,
-            args=(
-                sender,
-                password,
-                recipient,
-                visitor_ip,
-                command,
-                output
-            ),
+            args=(access_key, visitor_ip, command, output),
             daemon=True
         )
 
@@ -129,6 +124,8 @@ def email_command_log(response):
         app.logger.exception("Could not start Master Lock email thread")
 
     return response
+
+
 
 # #python interpreter
 
