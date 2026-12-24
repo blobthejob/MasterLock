@@ -2086,7 +2086,7 @@ function graphCompile(expression) {
         .replace(/\s+/g, "");
 
     const tokens = source.match(
-        /\d+(?:\.\d*)?|\.\d+|[a-z]+|[()+\-*/^]/g
+        /\d+(?:\.\d*)?|\.\d+|[a-z]+|[()+\-*/^,]/g
     );
 
     if (!tokens || tokens.join("") !== source) {
@@ -2112,7 +2112,7 @@ function graphCompile(expression) {
             ) &&
             !(
                 /^[a-z]+$/.test(previous) &&
-                ["sin", "cos", "tan", "sqrt", "abs", "log", "ln", "exp"].includes(previous)
+                ["sin", "cos", "tan", "sqrt", "abs", "log", "ln", "exp", "min"].includes(previous)
             )
         ) {
             expanded.push("*");
@@ -2167,20 +2167,41 @@ if (token === "-") {
             abs: Math.abs,
             log: Math.log10,
             ln: Math.log,
-            exp: Math.exp
+            exp: Math.exp,
+	    min: Math.min
         };
 
         if (functions[token]) {
-            if (peek() === "(") {
-                take();
-                const argument = addSub();
-                if (take() !== ")") throw new Error("Missing closing bracket.");
+    if (peek() === "(") {
+        take();
 
-                return variables => functions[token](argument(variables));
-            }
+        const argumentsList = [addSub()];
 
-            throw new Error("Functions need brackets, e.g. sin(x).");
+        while (peek() === ",") {
+            take();
+            argumentsList.push(addSub());
         }
+
+        if (take() !== ")") {
+            throw new Error("Missing closing bracket.");
+        }
+
+        if (token === "min" && argumentsList.length < 2) {
+            throw new Error("min() needs at least two values.");
+        }
+
+        if (token !== "min" && argumentsList.length !== 1) {
+            throw new Error(token + "() needs exactly one value.");
+        }
+
+        return variables =>
+            functions[token](
+                ...argumentsList.map(argument => argument(variables))
+            );
+    }
+
+    throw new Error("Functions need brackets, e.g. sin(x).");
+}
 
         throw new Error("Unknown value: " + token);
     }
@@ -2267,22 +2288,29 @@ function showGraph(command) {
 
     try {
         const graphs = equations.map((equation, index) => {
-            const sides = equation.split("=");
+            const relations = equation.match(/<=|>=|=|<|>/g);
 
-            if (sides.length !== 2 || !sides[0] || !sides[1]) {
-                throw new Error("Each equation needs exactly one = sign.");
-            }
+if (!relations || relations.length !== 1) {
+    throw new Error("Each graph needs exactly one =, <, >, <= or >= sign.");
+}
 
-            const left = graphCompile(sides[0]);
-            const right = graphCompile(sides[1]);
+const relation = relations[0];
+const sides = equation.split(/<=|>=|=|<|>/);
 
-            return {
-                equation,
-                colour: graphColours[index],
-                calculate: variables =>
-                    left(variables) - right(variables)
-            };
-        });
+if (sides.length !== 2 || !sides[0] || !sides[1]) {
+    throw new Error("Invalid equation.");
+}
+
+const left = graphCompile(sides[0]);
+const right = graphCompile(sides[1]);
+
+return {
+    equation,
+    relation,
+    colour: graphColours[index],
+    calculate: variables =>
+        left(variables) - right(variables)
+};
 
         result.replaceChildren();
 
@@ -2372,7 +2400,45 @@ item.textContent = graph.equation;
             const maxX = centreX + span / 2;
             const minY = centreY - span / 2;
             const maxY = centreY + span / 2;
+	    // Shade inequality regions.
+graphs.forEach(graph => {
+    if (graph.relation === "=") return;
 
+    ctx.fillStyle =
+        graph.colour === "white" ? "#888888" : graph.colour;
+
+    ctx.globalAlpha = 0.16;
+
+    const columns = 180;
+    const rows = 180;
+
+    for (let i = 0; i < columns; i++) {
+        for (let j = 0; j < rows; j++) {
+            const x = minX + (i + 0.5) / columns * span;
+            const y = maxY - (j + 0.5) / rows * span;
+
+            const value = graph.calculate({x, y});
+
+            const inside =
+                graph.relation === "<" ? value < 0 :
+                graph.relation === "<=" ? value <= 0 :
+                graph.relation === ">" ? value > 0 :
+                graph.relation === ">=" ? value >= 0 :
+                false;
+
+            if (inside) {
+                ctx.fillRect(
+                    i * width / columns,
+                    j * height / rows,
+                    width / columns + 1,
+                    height / rows + 1
+                );
+            }
+        }
+    }
+
+    ctx.globalAlpha = 1;
+});
             const step = niceStep(span);
 
             // Grid and numbered markers.
