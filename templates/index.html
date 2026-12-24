@@ -2323,13 +2323,6 @@ return {
         graphs.forEach(graph => {
             const item = document.createElement("div");
             item.style.color = graph.colour;
-
-if (graph.colour === "black") {
-    item.style.background = "white";
-    item.style.width = "fit-content";
-    item.style.padding = "2px 5px";
-}
-
 item.textContent = graph.equation;
             legend.appendChild(item);
         });
