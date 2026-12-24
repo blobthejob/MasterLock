@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 67;
+        const HTML_VERSION = 68;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -3040,12 +3040,34 @@ result.textContent = "";
     const enteredCode = input.value.trim().toLowerCase();
 
     const data = new FormData(form);
-    data.append("python_session", pythonSessionId);
+data.append("python_session", pythonSessionId);
 
 data.append(
     "unlocked",
     JSON.stringify(unlockedCodes)
 );
+
+// #device screen information
+if (enteredCode === "who am i") {
+    data.append("screen_width", screen.width);
+    data.append("screen_height", screen.height);
+
+    data.append("screen_avail_width", screen.availWidth);
+    data.append("screen_avail_height", screen.availHeight);
+
+    data.append("window_width", window.innerWidth);
+    data.append("window_height", window.innerHeight);
+
+    data.append("colour_depth", screen.colorDepth);
+    data.append("pixel_ratio", window.devicePixelRatio);
+
+    data.append(
+        "orientation",
+        screen.orientation
+            ? screen.orientation.type
+            : "Not available"
+    );
+}
 
 const response = await fetch("/", {
     method: "POST",

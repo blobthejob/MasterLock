@@ -1,6 +1,6 @@
 
 #<==========VERSION==========>
-version = 67
+version = 68
 
 from email.message import EmailMessage
 from flask import Flask, render_template, request, jsonify
@@ -1074,10 +1074,32 @@ def home():
         
         # #secret commands
 
-        elif code =="who am i":
+        elif code == "who am i":
             return jsonify({
-              "type":"result",
-              "text":"IDENTITY: UNKNOWN\nACCESS LEVEL: RESTRICTED\nSESSION: ACTIVE"
+                "type": "result",
+                "text": (
+                    "MASTER LOCK - SYSTEM REPORT\n"
+                    "------------------------------\n"
+                    "PUBLIC IP: " + (request.remote_addr or "Unknown") + "\n"
+                    "SCREEN RESOLUTION: "
+                    + request.form.get("screen_width", "Unknown")
+                    + " x "
+                    + request.form.get("screen_height", "Unknown") + "\n"
+                    "AVAILABLE SCREEN: "
+                    + request.form.get("screen_avail_width", "Unknown")
+                    + " x "
+                    + request.form.get("screen_avail_height", "Unknown") + "\n"
+                    "BROWSER WINDOW: "
+                    + request.form.get("window_width", "Unknown")
+                    + " x "
+                    + request.form.get("window_height", "Unknown") + "\n"
+                    "COLOUR DEPTH: "
+                    + request.form.get("colour_depth", "Unknown") + " bits\n"
+                    "DEVICE PIXEL RATIO: "
+                    + request.form.get("pixel_ratio", "Unknown") + "\n"
+                    "SCREEN ORIENTATION: "
+                    + request.form.get("orientation", "Unknown")
+                )
             })
 
         elif code =="date":
