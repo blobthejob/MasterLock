@@ -3,7 +3,7 @@
 <head>
     <!-- #version -->
     <script>
-        const HTML_VERSION = 68;
+        const HTML_VERSION = 69;
         console.log("HTML Version: " + HTML_VERSION);
     </script>
     <title>Master Lock</title>
@@ -2068,8 +2068,13 @@ const graphColours = [
     "green",
     "orange",
     "purple",
+    "cyan",
+    "magenta",
+    "yellow",
+    "white",
     "black"
 ];
+
 
 function graphCompile(expression) {
     let source = expression
@@ -2255,8 +2260,8 @@ function showGraph(command) {
         return;
     }
 
-    if (equations.length > 6) {
-        result.textContent = "You can graph a maximum of 6 equations.";
+    if (equations.length > 10) {
+        result.textContent = "You can graph a maximum of 10 equations.";
         return;
     }
 
@@ -2290,7 +2295,14 @@ function showGraph(command) {
         graphs.forEach(graph => {
             const item = document.createElement("div");
             item.style.color = graph.colour;
-            item.textContent = graph.equation;
+
+if (graph.colour === "black") {
+    item.style.background = "white";
+    item.style.width = "fit-content";
+    item.style.padding = "2px 5px";
+}
+
+item.textContent = graph.equation;
             legend.appendChild(item);
         });
 
